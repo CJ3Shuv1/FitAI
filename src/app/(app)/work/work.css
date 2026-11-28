@@ -1,0 +1,253 @@
+/* Berufshelfer: Darstellung des Inhalts aus der Lern-App (HTML aus dem
+   Generator) in den FitAI-Farben. Alles unter .bh, damit nichts anderes
+   betroffen ist. */
+
+.bh-card {
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 12px 14px;
+  scroll-margin-top: 120px;
+}
+.bh-blk-frist h3,
+.bh-blk-rechnen h3 {
+  color: var(--copper);
+}
+.bh-blk-falle {
+  background: color-mix(in srgb, var(--copper) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--copper) 35%, var(--hairline));
+}
+.bh-blk-fragen h3 {
+  color: var(--text-dim);
+}
+.bh-anm {
+  color: var(--text-faint);
+  font-size: 12.5px;
+  padding: 0 4px;
+}
+.bh-flash {
+  animation: bh-flash 1.6s ease-out 1;
+}
+@keyframes bh-flash {
+  0% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--copper) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bh-flash {
+    animation: none;
+    outline: 2px solid var(--copper);
+  }
+}
+.bh mark,
+mark.bh-mark {
+  background: color-mix(in srgb, var(--copper) 40%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+/* Inhalt */
+.bh-body {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.bh-body b {
+  font-weight: 700;
+}
+.bh-body em {
+  font-style: italic;
+  color: var(--text-dim);
+}
+.bh-body p {
+  margin: 6px 0;
+}
+.bh-body ul,
+.bh-body ol {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.bh-body ul {
+  list-style: disc;
+}
+.bh-body ol {
+  list-style: decimal;
+}
+.bh-body li {
+  margin: 4px 0;
+}
+.bh-body a {
+  color: var(--copper);
+  text-decoration: underline;
+}
+
+/* Tabellen */
+.bh-body .tw {
+  overflow-x: auto;
+  margin: 4px -2px;
+}
+.bh-body table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.bh-body th {
+  text-align: left;
+  font-size: 11px;
+  color: var(--text-faint);
+  font-weight: 700;
+  border-bottom: 1px solid var(--hairline);
+  padding: 5px 10px 5px 0;
+  vertical-align: bottom;
+}
+.bh-body td {
+  border-bottom: 1px solid var(--hairline);
+  padding: 6px 10px 6px 0;
+  vertical-align: top;
+}
+.bh-body tr:last-child td {
+  border-bottom: 0;
+}
+.bh-body table.rechnen td:nth-child(2) {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+}
+
+/* Kurz gefragt */
+.bh-body .qa {
+  border-top: 1px solid var(--hairline);
+  padding: 7px 0;
+}
+.bh-body .qa summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.bh-body .qa p {
+  margin: 6px 0 2px;
+}
+
+/* Kleine Marken und Listen aus „Auf einen Blick“ */
+.bh-body .tag {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-faint);
+  background: var(--surface-raised);
+  border-radius: 5px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.bh-body .kap-hinweis {
+  color: var(--text-faint);
+  font-size: 12.5px;
+  margin: 0 0 8px;
+}
+.bh-body .fallen {
+  padding-left: 18px;
+}
+
+/* Kontenrahmen */
+.bh-body .kr {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.bh-body .kr-z {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 13px;
+}
+.bh-body .kr-n {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--copper);
+  font-weight: 600;
+}
+.bh-body .kr-gruppe {
+  font-weight: 700;
+}
+
+/* Leitfäden aus den Lernpfaden */
+.bh-body details.rk {
+  border-top: 1px solid var(--hairline);
+  padding: 8px 0;
+}
+.bh-body details.rk > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--copper);
+}
+.bh-body .gl-h {
+  font-weight: 700;
+  margin: 10px 0 2px;
+}
+.bh-body code,
+.bh-body .bsx {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  background: var(--surface-raised);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.bh-body .bsp {
+  background: var(--surface-raised);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.bh-body .why,
+.bh-body .n,
+.bh-body .sum {
+  color: var(--text-dim);
+}
+.bh-body svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Vergleichstabellen und Grundbuch-Beispiele aus den Leitfäden */
+.bh {
+  --muted: var(--text-dim);
+  --ink: var(--text);
+  --line: var(--hairline);
+  --accent: var(--copper);
+  --sunk: var(--surface-raised);
+}
+.bh-body table.cmp td.n {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bh-body table.cmp tbody th {
+  font-weight: 600;
+  color: var(--copper);
+  text-align: left;
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 13px;
+}
+.bh-body table.cmp tr.sum td,
+.bh-body table.cmp tr.sum th {
+  border-top: 2px solid var(--text);
+  font-weight: 600;
+}
+.bh-body .gb,
+.bh-body .gbp {
+  background: var(--surface-raised);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+.bh-body .gbp .miss {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.bh-body .gbp .del {
+  text-decoration: underline;
+  text-decoration-color: #e0603a;
+  text-decoration-thickness: 2px;
+}

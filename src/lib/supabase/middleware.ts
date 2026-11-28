@@ -15,6 +15,8 @@ const ONBOARDING_EXEMPT_PATHS = [
   "/analysis",
   "/sleep",
   "/world",
+  "/finance",
+  "/work",
 ];
 
 export async function updateSession(request: NextRequest) {

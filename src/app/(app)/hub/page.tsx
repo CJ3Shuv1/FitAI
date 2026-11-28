@@ -1,140 +1,190 @@
 import Link from "next/link";
+import Form from "next/form";
 import { createClient } from "@/lib/supabase/server";
+import { kennzahlen } from "@/lib/finance/calc";
+import { loadFinance } from "@/lib/finance/storage";
+import { FinanceAmount } from "./FinanceAmount";
+
+// Dashboard: alle Bereiche gruppiert (Körper / Kopf & Arbeit / Leben), jede
+// Kachel mit einer echten Zahl statt nur einem Zähler. Passt ohne Scrollen
+// auf ein Handy; ein neuer Bereich ist eine weitere <Tile> in einer Gruppe.
+
+const dayFmt = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" });
+const hoursFmt = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+
+function daysAgo(iso: string) {
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  return d <= 0 ? "heute" : d === 1 ? "gestern" : `vor ${d} Tagen`;
+}
 
 export default async function HubPage() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  const uid = user!.id;
+  const count = (table: string) => supabase.from(table).select("*", { count: "exact", head: true }).eq("user_id", uid);
 
-  const [{ count: exerciseCount }, { count: nutritionCount }, { count: bookCount }, { count: sleepCount }, { count: worldCount }] =
-    await Promise.all([
-      supabase
-        .from("exercises")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user!.id),
-      supabase
-        .from("nutrition_entries")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user!.id),
-      supabase
-        .from("books")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user!.id),
-      supabase
-        .from("sleep_log")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user!.id),
-      supabase
-        .from("world_countries")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user!.id)
-        .eq("status", "visited"),
-    ]);
+  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, finance] = await Promise.all([
+    count("exercises"),
+    count("nutrition_entries"),
+    supabase.from("sleep_log").select("date, hours").eq("user_id", uid).order("date", { ascending: false }).limit(7),
+    count("books").eq("status", "done"),
+    count("books").eq("status", "open"),
+    count("world_countries").eq("status", "visited"),
+    supabase.from("overall_analysis").select("created_at").eq("user_id", uid).maybeSingle(),
+    // Kein head-Count: der verschluckt den Fehler, wenn die Tabelle (Migration 0012) noch fehlt
+    supabase.from("work_bookmarks").select("block_id").eq("user_id", uid),
+    loadFinance(supabase, uid),
+  ]);
+
+  const nights = sleep.data ?? [];
+  const avgSleep = nights.length ? nights.reduce((s, n) => s + Number(n.hours), 0) / nights.length : null;
+  const fin = finance.ok && (finance.data.posten.length || finance.data.wiederkehrend.length) ? kennzahlen(finance.data) : null;
 
   return (
-    <div className="flex h-[calc(100dvh-6.5rem)] flex-col pt-3">
-      <div className="mb-0.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-faint)]">
-        FitAI
-      </div>
-      <h1 className="mb-1 text-[28px] font-black leading-none tracking-tight">
-        Was steht an?
-      </h1>
-      <p className="mb-4 text-[13px] text-[var(--text-dim)]">
-        Wähl deinen Bereich.
-      </p>
+    <div className="flex flex-col gap-3 pt-3">
+      <header>
+        <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-faint)]">
+          {dayFmt.format(new Date())}
+        </div>
+        <h1 className="text-[28px] font-black leading-tight tracking-tight">Was steht an?</h1>
+      </header>
 
-      <div className="grid flex-1 grid-cols-2 gap-2.5">
-        <HubTile
-          href="/training"
-          emoji="🏋️"
-          title="Training"
-          stat={`${exerciseCount ?? 0} Übungen`}
-          className="bg-gradient-to-br from-[var(--copper-dim)] via-[var(--copper)] to-[#B5591F]"
-          textClass="text-[#1A1209]"
-          statClass="text-[#1A1209]/60"
+      <Form action="/work" className="relative">
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-faint)]">⌕</span>
+        <input
+          name="q"
+          type="search"
+          placeholder="Nachschlagen: Kaution, § 558, Rückstellung …"
+          aria-label="Im Berufshelfer nachschlagen"
+          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface)] py-2.5 pl-8 pr-3 text-[14px] outline-none focus:border-[var(--copper)]"
         />
-        <HubTile
-          href="/nutrition"
-          emoji="🍽"
-          title="Ernährung"
-          stat={`${nutritionCount ?? 0} Tage`}
-          className="bg-gradient-to-br from-[#2F5C42] via-[#3F7A56] to-[#20402C]"
-          textClass="text-[#EAF7EE]"
-          statClass="text-[#EAF7EE]/55"
-        />
-        <HubTile
-          href="/reading"
-          emoji="📚"
-          title="Bücher"
-          stat={`${bookCount ?? 0} im Regal`}
-          className="bg-gradient-to-br from-[#1F3550] via-[#2A4A6E] to-[#16283D]"
-          textClass="text-[#EAF2FB]"
-          statClass="text-[#EAF2FB]/50"
-        />
-        <HubTile
-          href="/sleep"
-          emoji="🌙"
-          title="Schlaf"
-          stat={`${sleepCount ?? 0} Nächte`}
-          className="bg-gradient-to-br from-[#2E2A4A] via-[#403A66] to-[#211D38]"
-          textClass="text-[#EDEAF9]"
-          statClass="text-[#EDEAF9]/50"
-        />
-        <HubTile
-          href="/world"
-          emoji="🌍"
-          title="Meine Welt"
-          stat={`${worldCount ?? 0} Länder`}
-          className="bg-gradient-to-br from-[#16404A] via-[#1F5C66] to-[#0F2A33]"
-          textClass="text-[#E6F6F8]"
-          statClass="text-[#E6F6F8]/55"
-        />
-        <HubTile
-          href="/analysis"
-          emoji="📊"
-          title="Analyse"
-          stat="KI-Gesamtblick"
-          className="border border-[var(--hairline)] bg-[var(--surface)]"
-          textClass="text-[var(--text)]"
-          statClass="text-[var(--text-faint)]"
-        />
-      </div>
+      </Form>
+
+      <Group label="Körper">
+        <div className="grid grid-cols-3 gap-2">
+          <Tile href="/training" icon="🏋️" chip="from-[var(--copper-dim)] to-[var(--copper)]" title="Training" stat={`${exercises.count ?? 0} Übungen`} />
+          <Tile href="/nutrition" icon="🍽" chip="from-[#2F5C42] to-[#3F7A56]" title="Ernährung" stat={`${nutrition.count ?? 0} Tage`} />
+          <Tile
+            href="/sleep"
+            icon="🌙"
+            chip="from-[#2E2A4A] to-[#403A66]"
+            title="Schlaf"
+            stat={avgSleep !== null ? `Ø ${hoursFmt.format(avgSleep)} h` : "noch leer"}
+          />
+        </div>
+      </Group>
+
+      <Group label="Kopf & Arbeit">
+        <div className="grid grid-cols-2 gap-2">
+          <Tile
+            href="/work"
+            icon="🧰"
+            chip="from-[#17695A] to-[#2B8C77]"
+            title="Berufshelfer"
+            stat={marks.error ? "einrichten" : marks.data?.length ? `${marks.data.length} gemerkt` : "nachschlagen"}
+            wide
+          />
+          <Tile
+            href="/reading"
+            icon="📚"
+            chip="from-[#1F3550] to-[#2A4A6E]"
+            title="Bücher"
+            stat={`${booksDone.count ?? 0} gelesen${booksOpen.count ? ` · ${booksOpen.count} offen` : ""}`}
+            wide
+          />
+        </div>
+      </Group>
+
+      <Group label="Leben">
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            href="/finance"
+            className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-3 transition-transform active:scale-[0.98]"
+          >
+            <Chip icon="💶" chip="from-[#6B5A1E] to-[#9C8530]" />
+            <span className="min-w-0">
+              <span className="block text-[15px] font-bold leading-tight">Finanzen</span>
+              <span className="block truncate font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-faint)]">
+                {!finance.ok ? (
+                  "einrichten"
+                ) : fin ? (
+                  <>
+                    <FinanceAmount value={fin.frei} /> frei/Mon.
+                  </>
+                ) : (
+                  "loslegen"
+                )}
+              </span>
+            </span>
+          </Link>
+          <Tile href="/world" icon="🌍" chip="from-[#16404A] to-[#1F5C66]" title="Meine Welt" stat={`${world.count ?? 0} Länder`} wide />
+        </div>
+      </Group>
+
+      <Link
+        href="/analysis"
+        className="mt-1 flex items-center gap-3 rounded-2xl border border-dashed border-[var(--hairline)] px-3.5 py-3 transition-transform active:scale-[0.99]"
+      >
+        <span className="text-xl leading-none">📊</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-bold">Gesamtanalyse</span>
+          <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-faint)]">
+            {analysis.data?.created_at ? `zuletzt ${daysAgo(analysis.data.created_at)}` : "KI-Blick auf alles"}
+          </span>
+        </span>
+        <span className="text-[var(--text-faint)]">›</span>
+      </Link>
     </div>
   );
 }
 
-function HubTile({
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-faint)]">{label}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Chip({ icon, chip }: { icon: string; chip: string }) {
+  return (
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${chip} text-[18px]`}>
+      {icon}
+    </span>
+  );
+}
+
+function Tile({
   href,
-  emoji,
+  icon,
+  chip,
   title,
   stat,
-  className,
-  textClass,
-  statClass,
+  wide,
 }: {
   href: string;
-  emoji: string;
+  icon: string;
+  chip: string;
   title: string;
   stat: string;
-  className: string;
-  textClass: string;
-  statClass: string;
+  /** Zweispaltig: Symbol links, Text rechts. Sonst gestapelt (für 3 Spalten). */
+  wide?: boolean;
 }) {
   return (
     <Link
       href={href}
-      className={`flex flex-col justify-between overflow-hidden rounded-2xl p-4 transition-transform active:scale-[0.98] ${className}`}
+      className={`flex rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-3 transition-transform active:scale-[0.98] ${
+        wide ? "items-center gap-3" : "flex-col gap-2.5"
+      }`}
     >
-      <span className="text-[26px] leading-none">{emoji}</span>
-      <div>
-        <div className={`mb-0.5 text-lg font-black leading-tight tracking-tight ${textClass}`}>
-          {title}
-        </div>
-        <div className={`font-mono text-[10px] uppercase tracking-[0.08em] ${statClass}`}>
-          {stat}
-        </div>
-      </div>
+      <Chip icon={icon} chip={chip} />
+      <span className="min-w-0">
+        <span className="block truncate text-[15px] font-bold leading-tight">{title}</span>
+        <span className="block truncate font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-faint)]">{stat}</span>
+      </span>
     </Link>
   );
 }

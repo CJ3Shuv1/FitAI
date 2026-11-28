@@ -34,6 +34,14 @@ const AREAS: { match: (path: string) => boolean; tabs: NavItem[] }[] = [
     tabs: [{ href: "/world", emoji: "🌍", label: "Welt" }],
   },
   {
+    match: (p) => p.startsWith("/finance"),
+    tabs: [{ href: "/finance", emoji: "💶", label: "Finanzen" }],
+  },
+  {
+    match: (p) => p.startsWith("/work"),
+    tabs: [{ href: "/work", emoji: "🧰", label: "Berufshelfer" }],
+  },
+  {
     match: (p) => p.startsWith("/analysis"),
     tabs: [{ href: "/analysis", emoji: "📊", label: "Analyse" }],
   },
