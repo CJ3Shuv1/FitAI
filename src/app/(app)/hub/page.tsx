@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Form from "next/form";
 import { createClient } from "@/lib/supabase/server";
+import { loadCollection } from "@/lib/collection/page";
 import { loadPlanVersion } from "@/lib/finance/plan";
 
 // Dashboard: alle Bereiche gruppiert (Körper / Kopf & Arbeit / Leben), jede
@@ -24,7 +25,7 @@ export default async function HubPage() {
   const uid = user!.id;
   const count = (table: string) => supabase.from(table).select("*", { count: "exact", head: true }).eq("user_id", uid);
 
-  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, plan] = await Promise.all([
+  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, plan, collection, bikes, bikeTasks] = await Promise.all([
     count("exercises"),
     count("nutrition_entries"),
     supabase.from("sleep_log").select("date, hours").eq("user_id", uid).order("date", { ascending: false }).limit(7),
@@ -35,6 +36,9 @@ export default async function HubPage() {
     // Kein head-Count: der verschluckt den Fehler, wenn die Tabelle (Migration 0012) noch fehlt
     supabase.from("work_bookmarks").select("block_id").eq("user_id", uid),
     loadPlanVersion(supabase, uid),
+    loadCollection(supabase, uid),
+    count("bikes").neq("status", "verkauft"),
+    count("bike_tasks").is("erledigt_am", null),
   ]);
 
   const nights = sleep.data ?? [];
@@ -106,6 +110,28 @@ export default async function HubPage() {
             wide
           />
           <Tile href="/world" icon="🌍" chip="from-[#16404A] to-[#1F5C66]" title="Meine Welt" stat={`${world.count ?? 0} Länder`} wide />
+          <Tile
+            href="/collection"
+            icon="🃏"
+            chip="from-[#5A2A3C] to-[#8A4059]"
+            title="Sammlung"
+            stat={
+              collection.ok && collection.version
+                ? collection.karten
+                  ? `${collection.karten} Karten`
+                  : `Stand ${planFmt.format(new Date(collection.version))}`
+                : "einrichten"
+            }
+            wide
+          />
+          <Tile
+            href="/bikes"
+            icon="🏍️"
+            chip="from-[#33404D] to-[#526677]"
+            title="Bikes"
+            stat={bikeTasks.count ? `${bikeTasks.count} offen` : `${bikes.count ?? 0} Bikes`}
+            wide
+          />
         </div>
       </Group>
 

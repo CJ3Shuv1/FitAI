@@ -16,6 +16,8 @@ const ONBOARDING_EXEMPT_PATHS = [
   "/sleep",
   "/world",
   "/finance",
+  "/collection",
+  "/bikes",
   "/work",
 ];
 

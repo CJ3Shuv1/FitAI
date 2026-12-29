@@ -24,17 +24,21 @@ export async function loadPlanVersion(supabase: SupabaseClient, userId: string):
 // Der Plan läuft abgeschottet (eigener Ursprung, kein Zugriff auf Login und
 // App-Daten). Damit fällt sein localStorage weg; dieses Skript ersetzt es:
 // Startwerte kommen über window.name herein, Änderungen per postMessage zurück.
+// Der Proxy deckt auch die Kurzform localStorage[k] = … ab.
 const BRIDGE = `<script>(()=>{
 let d={};try{d=JSON.parse(window.name)||{}}catch{}
 const send=()=>parent.postMessage({type:${JSON.stringify(PLAN_STORE_MESSAGE)},data:JSON.stringify(d)},"*");
-const store={getItem:k=>Object.hasOwn(d,k)?d[k]:null,setItem(k,v){d[k]=String(v);send()},removeItem(k){delete d[k];send()},clear(){d={};send()},key:i=>Object.keys(d)[i]??null,get length(){return Object.keys(d).length}};
+const api={getItem:k=>Object.hasOwn(d,k)?d[k]:null,setItem(k,v){d[k]=String(v);send()},removeItem(k){delete d[k];send()},clear(){d={};send()},key:i=>Object.keys(d)[i]??null,get length(){return Object.keys(d).length}};
+const store=new Proxy(api,{get:(t,k)=>k in t?t[k]:d[k],set:(t,k,v)=>(t.setItem(k,v),true),deleteProperty:(t,k)=>(t.removeItem(k),true)});
 Object.defineProperty(window,"localStorage",{value:store,configurable:true});
 document.addEventListener("click",e=>{const a=e.target.closest?.("a[href]");if(a&&/^https?:/i.test(a.getAttribute("href"))){a.target="_blank";a.rel="noopener noreferrer"}},true);
 })()</script>`;
 
-export function withBridge(html: string): string {
+/** `before`: weiteres Skript, das noch vor dem Speicher-Ersatz läuft. */
+export function withBridge(html: string, before = ""): string {
+  const scripts = before + BRIDGE;
   const head = /<head[^>]*>/i.exec(html);
-  if (!head) return BRIDGE + html;
+  if (!head) return scripts + html;
   const at = head.index + head[0].length;
-  return html.slice(0, at) + BRIDGE + html.slice(at);
+  return html.slice(0, at) + scripts + html.slice(at);
 }
