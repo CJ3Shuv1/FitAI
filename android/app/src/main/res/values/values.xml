@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ground">#15140F</color>
+    <color name="surface">#23211A</color>
+    <color name="copper">#D97B3F</color>
+    <color name="text">#F1EDE2</color>
+    <color name="dim">#A9A392</color>
     <string name="todo">Neues To-do</string>
     <string name="einkauf">Einkaufsliste</string>
+    <string name="einstellungen">Claude-Kacheln einstellen</string>
+    <string name="widget_text">FitAI-Bereiche und Claude-Projekte mit einem Tipp</string>
+    <string name="claude_kacheln">Claude-Kacheln</string>
+    <string name="claude_hilfe">Öffne dein Projekt auf claude.ai im Browser, kopiere die Adresse und füge sie hier ein. Ohne Link öffnen Finanzen und Pokémon die Seite in FitAI.</string>
+    <string name="speichern">Speichern</string>
     <style name="App" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>
         <item name="android:statusBarColor">@color/ground</item>
