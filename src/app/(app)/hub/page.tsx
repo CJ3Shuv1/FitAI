@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Form from "next/form";
 import { createClient } from "@/lib/supabase/server";
 import { loadCollection } from "@/lib/collection/page";
 import { loadPlanVersion } from "@/lib/finance/plan";
@@ -72,30 +71,28 @@ export default async function HubPage() {
         <h1 className="text-[28px] font-black leading-tight tracking-tight">Was steht an?</h1>
       </header>
 
-      <Link
-        href="/todo"
-        className="flex items-center gap-3 rounded-2xl border border-[var(--copper-dim)] bg-[var(--surface)] p-3 transition-transform active:scale-[0.99]"
-      >
-        <Chip icon="✅" chip="from-[var(--copper-dim)] to-[var(--copper)]" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-bold leading-tight">{due ? `${due} heute zu tun` : "To-do"}</span>
-          <span className="block truncate text-[12px] text-[var(--text-faint)]">
-            {todos.error ? "einrichten" : todoStat.length ? todoStat.join(" · ") : due ? "Bikes" : "Heute ist nichts fällig"}
+      <div className="flex items-stretch gap-2">
+        <Link
+          href="/todo"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl border border-[var(--copper-dim)] bg-[var(--surface)] p-3 transition-transform active:scale-[0.99]"
+        >
+          <Chip icon="✅" chip="from-[var(--copper-dim)] to-[var(--copper)]" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold leading-tight">To-do{due > 0 && ` · ${due} heute`}</span>
+            <span className="block truncate text-[12px] text-[var(--text-faint)]">
+              {todos.error ? "einrichten" : todoStat.length ? todoStat.join(" · ") : due ? "Bikes" : "Heute ist nichts fällig"}
+            </span>
           </span>
-        </span>
-        <span className="text-[var(--text-faint)]">›</span>
-      </Link>
-
-      <Form action="/work" className="relative">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-faint)]">⌕</span>
-        <input
-          name="q"
-          type="search"
-          placeholder="Nachschlagen: Kaution, § 558, Rückstellung …"
-          aria-label="Im Berufshelfer nachschlagen"
-          className="w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface)] py-2.5 pl-8 pr-3 text-[14px] outline-none focus:border-[var(--copper)]"
-        />
-      </Form>
+          <span className="text-[var(--text-faint)]">›</span>
+        </Link>
+        <Link
+          href="/todo?neu=1"
+          aria-label="Neues To-do"
+          className="flex w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--copper)] text-2xl font-bold text-[#1A1209] transition-transform active:scale-[0.97]"
+        >
+          +
+        </Link>
+      </div>
 
       <Group label="Körper">
         <div className="grid grid-cols-3 gap-2">
