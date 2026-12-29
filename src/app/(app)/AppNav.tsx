@@ -10,6 +10,10 @@ type NavItem = { href: string; emoji: string; label: string };
 // should feed the overall analysis, registering it in lib/analysisModules).
 const AREAS: { match: (path: string) => boolean; tabs: NavItem[] }[] = [
   {
+    match: (p) => p.startsWith("/todo"),
+    tabs: [{ href: "/todo", emoji: "✅", label: "To-do" }],
+  },
+  {
     match: (p) => p.startsWith("/training"),
     tabs: [{ href: "/training", emoji: "🏋️", label: "Training" }],
   },

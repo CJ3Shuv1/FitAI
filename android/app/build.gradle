@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+def host = 'fit-ai-orcin.vercel.app'
+
+android {
+    namespace 'de.fitai.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'de.fitai.app'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [host: host]
+        resValue 'string', 'host', host
+        // Bestätigt Chrome, dass App und Webseite zusammengehören; die Gegenseite
+        // ist public/.well-known/assetlinks.json (Fingerabdruck des Schlüssels).
+        resValue 'string', 'asset_statements',
+            "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"],\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"https://${host}\\\"}}]"
+    }
+
+    // Der Schlüssel gehört nie ins Repo: Pfad und Passwort kommen von außen.
+    signingConfigs {
+        release {
+            if (System.getenv('FITAI_KEYSTORE')) {
+                storeFile file(System.getenv('FITAI_KEYSTORE'))
+                storePassword System.getenv('FITAI_KEYSTORE_PASSWORD')
+                keyAlias 'fitai'
+                keyPassword System.getenv('FITAI_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

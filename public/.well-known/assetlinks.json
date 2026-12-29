@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.fitai.app",
+      "sha256_cert_fingerprints": ["0D:A9:46:5C:86:D3:C2:42:16:21:C7:B9:F3:80:EA:A2:CF:7D:0A:6A:0A:39:A0:D4:BD:21:FF:FF:62:50:47:CC"]
+    }
+  }
+]

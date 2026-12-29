@@ -3,6 +3,7 @@ import Form from "next/form";
 import { createClient } from "@/lib/supabase/server";
 import { loadCollection } from "@/lib/collection/page";
 import { loadPlanVersion } from "@/lib/finance/plan";
+import { todayKey } from "@/lib/todo/dates";
 
 // Dashboard: alle Bereiche gruppiert (Körper / Kopf & Arbeit / Leben), jede
 // Kachel mit einer echten Zahl statt nur einem Zähler. Passt ohne Scrollen
@@ -23,9 +24,10 @@ export default async function HubPage() {
     data: { user },
   } = await supabase.auth.getUser();
   const uid = user!.id;
+  const today = todayKey();
   const count = (table: string) => supabase.from(table).select("*", { count: "exact", head: true }).eq("user_id", uid);
 
-  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, plan, collection, bikes, bikeTasks] = await Promise.all([
+  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, plan, collection, bikes, bikeTasks, bikeDue, todos, toBuy] = await Promise.all([
     count("exercises"),
     count("nutrition_entries"),
     supabase.from("sleep_log").select("date, hours").eq("user_id", uid).order("date", { ascending: false }).limit(7),
@@ -39,10 +41,27 @@ export default async function HubPage() {
     loadCollection(supabase, uid),
     count("bikes").neq("status", "verkauft"),
     count("bike_tasks").is("erledigt_am", null),
+    count("bike_tasks").is("erledigt_am", null).lte("faellig", today),
+    supabase
+      .from("todos")
+      .select("titel, uhrzeit")
+      .eq("user_id", uid)
+      .is("erledigt_am", null)
+      .lte("faellig", today)
+      .order("faellig")
+      .order("uhrzeit", { nullsFirst: false }),
+    count("shopping_list_items").eq("checked", false),
   ]);
 
   const nights = sleep.data ?? [];
   const avgSleep = nights.length ? nights.reduce((s, n) => s + Number(n.hours), 0) / nights.length : null;
+
+  const due = (todos.data?.length ?? 0) + (bikeDue.count ?? 0);
+  const next = todos.data?.[0];
+  const todoStat = [
+    next && `${next.uhrzeit ? `${next.uhrzeit.slice(0, 5)} ` : ""}${next.titel}`,
+    toBuy.count ? `${toBuy.count} einkaufen` : null,
+  ].filter(Boolean);
 
   return (
     <div className="flex flex-col gap-3 pt-3">
@@ -52,6 +71,20 @@ export default async function HubPage() {
         </div>
         <h1 className="text-[28px] font-black leading-tight tracking-tight">Was steht an?</h1>
       </header>
+
+      <Link
+        href="/todo"
+        className="flex items-center gap-3 rounded-2xl border border-[var(--copper-dim)] bg-[var(--surface)] p-3 transition-transform active:scale-[0.99]"
+      >
+        <Chip icon="✅" chip="from-[var(--copper-dim)] to-[var(--copper)]" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-bold leading-tight">{due ? `${due} heute zu tun` : "To-do"}</span>
+          <span className="block truncate text-[12px] text-[var(--text-faint)]">
+            {todos.error ? "einrichten" : todoStat.length ? todoStat.join(" · ") : due ? "Bikes" : "Heute ist nichts fällig"}
+          </span>
+        </span>
+        <span className="text-[var(--text-faint)]">›</span>
+      </Link>
 
       <Form action="/work" className="relative">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-faint)]">⌕</span>
