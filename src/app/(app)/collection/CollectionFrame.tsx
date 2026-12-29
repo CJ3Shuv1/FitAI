@@ -144,7 +144,7 @@ export default function CollectionFrame({
           name={frame.name}
           src={`/collection/view?v=${encodeURIComponent(frame.version)}`}
           title="Kartensammlung"
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
           className="min-h-0 w-full flex-1 border-0 bg-white"
         />
       )}

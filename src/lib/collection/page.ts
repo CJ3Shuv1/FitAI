@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Die Kartensammlung ist wie der Finanzplan eine fertige HTML-Seite aus Claude.
-// Die Seite liegt in collection_page, ihre Daten und Bilder (rund 95 MB) privat
+// Die Seite liegt in collection_page, ihre Daten und Bilder (rund 250 MB) privat
 // im Bucket "collection" (Migration 0014). Claude lädt neue Fassungen über die
 // Edge Function "collection-upload" hoch.
 

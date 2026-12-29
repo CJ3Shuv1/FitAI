@@ -4,9 +4,10 @@ import { withBridge } from "@/lib/finance/plan";
 
 // „sandbox“ gilt auch beim direkten Aufruf: Die Seite bekommt nie den Ursprung
 // der App. Netzwerkzugriffe gehen nur zu Google Fonts und zum eigenen Speicher.
+// Die Suche braucht Formulare; abschicken lassen sie sich nicht (form-action).
 const FILES = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
 const CSP = [
-  "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+  "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox",
   "default-src 'none'",
   "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline' https://fonts.googleapis.com",
