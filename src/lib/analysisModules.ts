@@ -1,7 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeTargets, isProfileComplete, type Profile } from "./types";
-import { kennzahlen } from "./finance/calc";
-import { loadFinance } from "./finance/storage";
 
 export type ModuleSummary = {
   key: string;
@@ -313,55 +311,6 @@ async function summarizeWorld(
 }
 
 // ---------------------------------------------------------------------
-// Finanzen — bewusst nur Quoten und Richtungen, keine Eurobeträge: Die
-// Analyse geht direkt vom Browser an den KI-Anbieter.
-// ---------------------------------------------------------------------
-type FinanceSnapshot = { sparquote: number | null; ekQuote: number | null; nettoPositiv: boolean };
-
-async function summarizeFinance(
-  supabase: SupabaseClient,
-  userId: string,
-  previousSnapshot: Record<string, unknown> | null
-): Promise<ModuleSummary | null> {
-  const result = await loadFinance(supabase, userId);
-  if (!result.ok || (!result.data.posten.length && !result.data.wiederkehrend.length)) return null;
-  const k = kennzahlen(result.data);
-  const round = (n: number | null) => (n === null ? null : Math.round(n));
-  const snapshot: FinanceSnapshot = { sparquote: round(k.sparquote), ekQuote: round(k.ekQuote), nettoPositiv: k.netto >= 0 };
-  const prev = previousSnapshot as FinanceSnapshot | null;
-
-  const v = result.data.verlauf.slice(-2);
-  const trend =
-    v.length === 2
-      ? v[1].vermoegen - v[1].schulden > v[0].vermoegen - v[0].schulden
-        ? "Nettovermögen ist zum Vormonat gestiegen."
-        : v[1].vermoegen - v[1].schulden < v[0].vermoegen - v[0].schulden
-          ? "Nettovermögen ist zum Vormonat gesunken."
-          : "Nettovermögen unverändert zum Vormonat."
-      : "";
-  const kredite = result.data.posten.filter((p) => p.art === "schuld" && Number(p.rate) > 0).length;
-  const deltaSpar =
-    prev && prev.sparquote !== null && snapshot.sparquote !== null
-      ? fmtDelta(snapshot.sparquote - prev.sparquote, " Prozentpunkte")
-      : null;
-
-  const text = [
-    snapshot.sparquote !== null
-      ? `Sparquote ${snapshot.sparquote} % der Einnahmen${snapshot.sparquote < 0 ? " (Ausgaben übersteigen die Einnahmen)" : ""}.`
-      : "Keine Einnahmen eingetragen.",
-    deltaSpar ? `Sparquote ${deltaSpar} seit letzter Analyse.` : "",
-    snapshot.ekQuote !== null ? `Eigenkapitalquote ${snapshot.ekQuote} %.` : "",
-    snapshot.nettoPositiv ? "" : "Schulden sind höher als das Vermögen.",
-    kredite ? `${kredite} laufende${kredite === 1 ? "r" : ""} Ratenkredit${kredite === 1 ? "" : "e"}.` : "",
-    trend,
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  return { key: "finance", label: "Finanzen", emoji: "💶", text, snapshot };
-}
-
-// ---------------------------------------------------------------------
 // The registry. To wire up a future tab into the Gesamtanalyse, add one
 // more module here — /analysis itself never needs to change, it just
 // iterates whatever is registered and hands each one the previous run's
@@ -373,5 +322,4 @@ export const ANALYSIS_MODULES: AnalysisModule[] = [
   { key: "sleep", label: "Schlaf", emoji: "🌙", summarize: summarizeSleep },
   { key: "books", label: "Bücher", emoji: "📚", summarize: summarizeBooks },
   { key: "world", label: "Meine Welt", emoji: "🌍", summarize: summarizeWorld },
-  { key: "finance", label: "Finanzen", emoji: "💶", summarize: summarizeFinance },
 ];

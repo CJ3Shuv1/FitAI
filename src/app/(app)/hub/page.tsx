@@ -1,15 +1,14 @@
 import Link from "next/link";
 import Form from "next/form";
 import { createClient } from "@/lib/supabase/server";
-import { kennzahlen } from "@/lib/finance/calc";
-import { loadFinance } from "@/lib/finance/storage";
-import { FinanceAmount } from "./FinanceAmount";
+import { loadPlanVersion } from "@/lib/finance/plan";
 
 // Dashboard: alle Bereiche gruppiert (Körper / Kopf & Arbeit / Leben), jede
 // Kachel mit einer echten Zahl statt nur einem Zähler. Passt ohne Scrollen
 // auf ein Handy; ein neuer Bereich ist eine weitere <Tile> in einer Gruppe.
 
 const dayFmt = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" });
+const planFmt = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "Europe/Berlin" });
 const hoursFmt = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
 function daysAgo(iso: string) {
@@ -25,7 +24,7 @@ export default async function HubPage() {
   const uid = user!.id;
   const count = (table: string) => supabase.from(table).select("*", { count: "exact", head: true }).eq("user_id", uid);
 
-  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, finance] = await Promise.all([
+  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, plan] = await Promise.all([
     count("exercises"),
     count("nutrition_entries"),
     supabase.from("sleep_log").select("date, hours").eq("user_id", uid).order("date", { ascending: false }).limit(7),
@@ -35,12 +34,11 @@ export default async function HubPage() {
     supabase.from("overall_analysis").select("created_at").eq("user_id", uid).maybeSingle(),
     // Kein head-Count: der verschluckt den Fehler, wenn die Tabelle (Migration 0012) noch fehlt
     supabase.from("work_bookmarks").select("block_id").eq("user_id", uid),
-    loadFinance(supabase, uid),
+    loadPlanVersion(supabase, uid),
   ]);
 
   const nights = sleep.data ?? [];
   const avgSleep = nights.length ? nights.reduce((s, n) => s + Number(n.hours), 0) / nights.length : null;
-  const fin = finance.ok && (finance.data.posten.length || finance.data.wiederkehrend.length) ? kennzahlen(finance.data) : null;
 
   return (
     <div className="flex flex-col gap-3 pt-3">
@@ -99,26 +97,14 @@ export default async function HubPage() {
 
       <Group label="Leben">
         <div className="grid grid-cols-2 gap-2">
-          <Link
+          <Tile
             href="/finance"
-            className="flex items-center gap-3 rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-3 transition-transform active:scale-[0.98]"
-          >
-            <Chip icon="💶" chip="from-[#6B5A1E] to-[#9C8530]" />
-            <span className="min-w-0">
-              <span className="block text-[15px] font-bold leading-tight">Finanzen</span>
-              <span className="block truncate font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-faint)]">
-                {!finance.ok ? (
-                  "einrichten"
-                ) : fin ? (
-                  <>
-                    <FinanceAmount value={fin.frei} /> frei/Mon.
-                  </>
-                ) : (
-                  "loslegen"
-                )}
-              </span>
-            </span>
-          </Link>
+            icon="💶"
+            chip="from-[#6B5A1E] to-[#9C8530]"
+            title="Finanzen"
+            stat={plan.ok && plan.version ? `Stand ${planFmt.format(new Date(plan.version))}` : "einrichten"}
+            wide
+          />
           <Tile href="/world" icon="🌍" chip="from-[#16404A] to-[#1F5C66]" title="Meine Welt" stat={`${world.count ?? 0} Länder`} wide />
         </div>
       </Group>
