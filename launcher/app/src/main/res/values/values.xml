@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ground">#12343B</color>
+    <string name="lock_description">CJLauncher-Zeitlimits ohne Überspringen. Der Dienst sieht, welche App offen ist und welche Adresse im Browser steht, und zählt die Zeit. Nichts davon verlässt dein Handy.</string>
     <style name="App" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

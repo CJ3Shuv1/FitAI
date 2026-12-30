@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
     /** Komponente → Name, alphabetisch. */
     Map<String, String> apps = new LinkedHashMap<>();
     Store store;
+    private Limits limits;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private FrameLayout root, over;
     private View shade;
@@ -102,6 +103,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         store = new Store(this);
+        limits = new Limits(this);
         root = new FrameLayout(this);
         shade = new View(this);
         shade.setBackgroundColor(Color.BLACK);
@@ -155,6 +157,8 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         loadApps();
+        if (screen.equals("limits")) openLimits();
+        else if (screen.equals("apps")) showList();
         month.refresh();
         loadWeather(false);
         try {
@@ -633,7 +637,7 @@ public class MainActivity extends Activity {
     }
 
     private View appRow(String id, int indent) {
-        View r = Ui.row(this, apps.get(id), "", () -> launch(id));
+        View r = Ui.row(this, apps.get(id), limits.note(pkg(id)), () -> launch(id));
         r.setPadding(indent, 0, 0, 0);
         r.setOnLongClickListener(v -> {
             appMenu(id);
@@ -645,7 +649,7 @@ public class MainActivity extends Activity {
     private void appMenu(String id) {
         List<String> f = store.favs() == null ? new ArrayList<>() : store.favs();
         boolean on = f.contains(id);
-        menu(apps.get(id), new String[] {on ? "Von der Startseite nehmen" : "Auf die Startseite", "In eine Gruppe", "App-Info", "Deinstallieren"}, i -> {
+        menu(apps.get(id), new String[] {on ? "Von der Startseite nehmen" : "Auf die Startseite", "In eine Gruppe", "Zeitlimit", "App-Info", "Deinstallieren"}, i -> {
             Uri pkg = Uri.fromParts("package", ComponentName.unflattenFromString(id).getPackageName(), null);
             if (i == 0) {
                 if (on) f.remove(id);
@@ -654,7 +658,8 @@ public class MainActivity extends Activity {
                 store.favs(f);
                 showFavs();
             } else if (i == 1) groupFor(id);
-            else start(new Intent(i == 2 ? Settings.ACTION_APPLICATION_DETAILS_SETTINGS : Intent.ACTION_DELETE, pkg));
+            else if (i == 2) editLimit(pkg(id), apps.get(id));
+            else start(new Intent(i == 3 ? Settings.ACTION_APPLICATION_DETAILS_SETTINGS : Intent.ACTION_DELETE, pkg));
         });
     }
 
@@ -738,6 +743,7 @@ public class MainActivity extends Activity {
             }
         });
         l.addView(dim, Ui.lp(-1, dp(48), 0));
+        l.addView(Ui.row(this, "Zeitlimits und Sperre", LockService.enabled(this) ? "an" : "aus", this::openLimits));
         l.addView(Ui.row(this, "Schnellauswahl", "Apps auf Seite 1", this::pickFavs));
         l.addView(Ui.row(this, "Ort für das Wetter", store.p.getString("place", "fehlt"), this::askPlace));
         boolean cal = checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
@@ -752,15 +758,76 @@ public class MainActivity extends Activity {
         l.addView(Ui.text(this, "Android gibt Musik nur an Apps mit Benachrichtigungszugriff weiter. Benachrichtigungen werden nicht gelesen oder gespeichert.", 13, Ui.DIM));
     }
 
+    // ---------- Zeitlimits ----------
+
+    private static String pkg(String id) {
+        return ComponentName.unflattenFromString(id).getPackageName();
+    }
+
+    private String label(String pkg) {
+        for (String id : apps.keySet()) if (pkg(id).equals(pkg)) return apps.get(id);
+        return Limits.name(pkg);
+    }
+
+    private void openLimits() {
+        LinearLayout l = open("limits", "Zeitlimits", "App hinzufügen", this::addLimit);
+        boolean on = LockService.enabled(this);
+        l.addView(Ui.row(this, "Sperre", on ? "an" : "einschalten", () -> {
+            if (!on) menu("Sperre einschalten", new String[] {"Eingabehilfe öffnen und „CJLauncher 2 Sperre“ einschalten", "Ist der Schalter grau? App-Info öffnen, dann ⋮ und „Eingeschränkte Einstellungen zulassen“"},
+                i -> start(i == 0 ? new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))));
+        }));
+        l.addView(Ui.row(this, "Jetzt", limits.state(), () -> {
+            if (!limits.calendarAllowed()) requestPermissions(new String[] {Manifest.permission.READ_CALENDAR}, 1);
+        }));
+        for (String p : limits.packages()) l.addView(Ui.row(this, label(p), limits.describe(p), () -> editLimit(p, label(p))));
+        if (on) l.addView(Ui.row(this, "Schutz vor dem Ausschalten", limits.protection(), () -> menu("Schutz aufheben",
+            new String[] {limits.unlockAsked() ? "Doch nicht aufheben" : "In 24 Stunden aufheben"}, i -> {
+                limits.askUnlock(!limits.unlockAsked());
+                openLimits();
+            })));
+        l.addView(Ui.text(this, "Montag bis Freitag von 7 bis 19 Uhr sind die Apps frei und zählen nicht. Am Wochenende und an Tagen mit „Urlaub“ im Kalender gelten die Limits den ganzen Tag.\n\nStrenger gilt sofort, lockerer erst nach 24 Stunden.", 13, Ui.DIM));
+    }
+
+    private void addLimit() {
+        List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+        for (String id : apps.keySet()) if (limits.allowed(this, pkg(id)) && !limits.packages().contains(pkg(id))) {
+            ids.add(pkg(id));
+            names.add(apps.get(id));
+        }
+        menu("App begrenzen", names.toArray(new String[0]), i -> editLimit(ids.get(i), names.get(i)));
+    }
+
+    private void editLimit(String pkg, String name) {
+        if (!limits.allowed(this, pkg)) {
+            say("Diese App lässt sich nicht begrenzen, damit du immer telefonieren und dein Handy einstellen kannst.");
+            return;
+        }
+        int[] r = limits.rule(pkg);
+        ask(name, new String[] {"Minuten pro Stunde (leer = kein Limit)", "Minuten am Tag (leer = kein Limit)"}, new String[] {r[0] == 0 ? "" : "" + r[0], r[1] == 0 ? "" : "" + r[1]}, v -> {
+            int[] n = new int[2];
+            for (int i = 0; i < 2; i++) {
+                if (v[i].isEmpty()) continue;
+                if (!v[i].matches("[0-9]{1,4}") || Integer.parseInt(v[i]) == 0) {
+                    say("Bitte eine Zahl ab 1 eingeben oder leer lassen.");
+                    return;
+                }
+                n[i] = Integer.parseInt(v[i]);
+            }
+            if (!limits.set(pkg, n[0], n[1])) say("Lockerer gilt erst in 24 Stunden.");
+            openLimits();
+        });
+    }
+
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
         month.refresh();
-        if (!screen.equals("settings")) return;
+        if (!screen.equals("settings") && !screen.equals("limits")) return;
         // Nach zweimal „Nein“ fragt Android nicht mehr, dann hilft nur die App-Info
         if (results.length > 0 && results[0] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(names[0]))
             start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
-        openSettings();
+        if (screen.equals("limits")) openLimits();
+        else openSettings();
     }
 
     // ---------- Ebene über den Seiten, Dialoge ----------
@@ -812,7 +879,11 @@ public class MainActivity extends Activity {
         LinearLayout l = Ui.box(this, true);
         l.setPadding(dp(24), dp(8), dp(24), 0);
         EditText[] e = new EditText[hints.length];
-        for (int i = 0; i < hints.length; i++) l.addView(e[i] = input(hints[i], values[i]));
+        for (int i = 0; i < hints.length; i++) {
+            l.addView(Ui.text(this, hints[i], 13, Ui.DIM));
+            l.addView(e[i] = input("", values[i]));
+            e[i].setContentDescription(hints[i]);
+        }
         AlertDialog d = new AlertDialog.Builder(this).setTitle(title).setView(l).setNegativeButton("Abbrechen", null).setPositiveButton("Speichern", (x, w) -> {
             String[] v = new String[e.length];
             for (int i = 0; i < v.length; i++) v[i] = e[i].getText().toString().trim();

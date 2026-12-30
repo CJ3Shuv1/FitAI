@@ -7,3 +7,6 @@ Persönliches (Ort, Gruppen, Claude-Links) liegt nur auf dem Handy, nicht im Cod
 Wetter: open-meteo.com, ohne Konto.
 
 Eigene Claude-Einträge vorab: `app/src/main/assets/links.json`, `[{"name":"…","note":"Projekt","url":""}]`.
+
+Zeitlimits: `Limits.java` rechnet, `LockService.java` (Eingabehilfe) misst und sperrt.
+Mo bis Fr 7 bis 19 Uhr ist frei, außer an Tagen mit „Urlaub“ im Kalender.
