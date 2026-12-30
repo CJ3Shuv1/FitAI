@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { REPEAT, nextDue, todayKey } from "@/lib/todo/dates";
+import { finishTodo } from "@/lib/todo/complete";
+import { REPEAT } from "@/lib/todo/dates";
 import { parseShopping } from "@/lib/todo/parse";
 import { BIKE_LIST, DEFAULT_LIST, SHOPPING_LIST, type TodoInput } from "@/lib/todo/types";
 
@@ -51,25 +52,11 @@ export async function saveTodo(id: string | null, input: TodoInput): Promise<Res
   return done(error);
 }
 
-/** Wiederkehrendes rückt auf den nächsten Termin, alles andere wird abgehakt. */
 export async function completeTodo(id: string, bike: boolean): Promise<Result> {
   const { supabase, uid } = await requireUser();
-  const erledigt = { erledigt_am: new Date().toISOString() };
-  if (bike) {
-    const { error } = await supabase.from("bike_tasks").update(erledigt).eq("id", id).eq("user_id", uid);
-    revalidatePath("/bikes");
-    return done(error);
-  }
-  const { data: t, error } = await supabase
-    .from("todos")
-    .select("wiederholung, anker, faellig")
-    .eq("id", id)
-    .eq("user_id", uid)
-    .maybeSingle();
-  if (error || !t) return done(error ?? { message: "Aufgabe nicht gefunden." });
-  const change = t.wiederholung ? { faellig: nextDue(t.wiederholung, t.anker, t.faellig, todayKey()) } : erledigt;
-  const { error: failed } = await supabase.from("todos").update(change).eq("id", id).eq("user_id", uid);
-  return done(failed);
+  const error = await finishTodo(supabase, uid, id, bike);
+  if (bike) revalidatePath("/bikes");
+  return done(error);
 }
 
 /** Nimmt das Abhaken zurück; faellig ist der Termin von vorher. */

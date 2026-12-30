@@ -10,3 +10,7 @@ Eigene Claude-Einträge vorab: `app/src/main/assets/links.json`, `[{"name":"…"
 
 Zeitlimits: `Limits.java` rechnet, `LockService.java` (Eingabehilfe) misst und sperrt.
 Mo bis Fr 7 bis 19 Uhr ist frei, außer an Tagen mit „Urlaub“ im Kalender.
+
+To-dos und Eingabezeile laufen über `/api/launcher` der Web-App; wohin ein Satz
+gehört, entscheidet `src/lib/launcher/route.ts`. Termine schreibt der Launcher
+selbst in den Kalender auf dem Handy.

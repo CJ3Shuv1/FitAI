@@ -46,6 +46,8 @@ export function parseTodo(input: string, today: string): Parsed {
 
   // „15 Uhr“, „15:30“, „um 9“; aber nicht „um 9 Euro“
   const time = [
+    // „10-12 Uhr“: der Anfang zählt
+    /(?<![\p{L}\p{N}.:])(?:von\s+)?([01]?\d|2[0-3])(?::([0-5]\d))?\s*(?:uhr\s*)?(?:-|–|bis)\s*(?:[01]?\d|2[0-4])(?::[0-5]\d)?\s*uhr(?![\p{L}\p{N}])/iu,
     /(?<![\p{L}\p{N}.:])(?:(?:um|ab|gegen|bis)\s+)?([01]?\d|2[0-3])(?:[:.]([0-5]\d))?\s*uhr(?![\p{L}\p{N}])/iu,
     /(?<![\p{L}\p{N}.:])(?:(?:um|ab|gegen|bis)\s+)?([01]?\d|2[0-3]):([0-5]\d)(?![\p{L}\p{N}:])/iu,
     /(?<![\p{L}\p{N}.:])um\s+([01]?\d|2[0-3])(?![\p{L}\p{N}:.,]|\s*(?:€|%|euro|prozent|grad|kilo|kg|km)(?!\p{L}))/iu,
@@ -106,7 +108,7 @@ export function parseTodo(input: string, today: string): Parsed {
   }
   if ((out.wiederholung || out.uhrzeit) && !out.faellig) out.faellig = today;
 
-  out.titel = t.replace(/\s+/g, " ").replace(/\s+([,.;:?])/g, "$1").trim();
+  out.titel = t.replace(/\s+/g, " ").replace(/\s+([,.;:?])/g, "$1").replace(/[\s,;:]+$|^[\s,;:]+/g, "");
   // Nur „morgen“ getippt: dann ist das Wort selbst die Aufgabe
   if (!/[\p{L}\p{N}]/u.test(out.titel))
     return { titel: input.trim(), liste: null, wichtig: false, faellig: null, uhrzeit: null, wiederholung: null };

@@ -3,6 +3,8 @@ package de.cjlauncher.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -52,23 +54,25 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Der Startbildschirm: zwei Seiten, darüber App-Liste, Wetter und Einstellungen. */
 public class MainActivity extends Activity {
-    private static final String FITAI = "https://fit-ai-orcin.vercel.app";
     private static final String[][] AREAS = {
         {"Training", "/training"}, {"Ernährung", "/nutrition"}, {"Schlaf", "/sleep"},
         {"Finanzen", "/finance"}, {"Bikes", "/bikes"}, {"Sammlung", "/collection"},
         {"Bücher", "/reading"}, {"Beruf", "/work"}, {"Meine Welt", "/world"}, {"Analyse", "/analysis"},
     };
-    private static final String[][] TODO = {
-        {"Neues To-do", "/todo?neu=1"}, {"Alle To-dos", "/todo"}, {"Termine", "/todo?liste=Termine"}, {"Einkaufsliste", "/todo?liste=Einkauf"},
-    };
-
     /** Komponente → Name, alphabetisch. */
     Map<String, String> apps = new LinkedHashMap<>();
     Store store;
     private Limits limits;
+    private FitAi fitai;
+    private String draft = "";
+    private JSONObject waiting;
+    private LinearLayout answer;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private FrameLayout root, over;
     private View shade;
@@ -104,6 +108,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         store = new Store(this);
         limits = new Limits(this);
+        fitai = new FitAi(this);
         root = new FrameLayout(this);
         shade = new View(this);
         shade.setBackgroundColor(Color.BLACK);
@@ -160,6 +165,7 @@ public class MainActivity extends Activity {
         if (screen.equals("limits")) openLimits();
         else if (screen.equals("apps")) showList();
         month.refresh();
+        loadTodos();
         loadWeather(false);
         try {
             getSystemService(MediaSessionManager.class).addOnActiveSessionsChangedListener(sessions, musicAccess());
@@ -251,6 +257,7 @@ public class MainActivity extends Activity {
         favs = Ui.box(this, true);
         l.addView(favs);
         l.addView(music, Ui.lp(-1, -2, 0));
+        l.addView(Ui.tap(this, "Eintragen oder fragen", 17, Ui.DIM, this::openInput), Ui.lp(-1, -2, 0));
         FrameLayout handle = new FrameLayout(this);
         View bar = new View(this);
         bar.setBackgroundColor(0xA0FFFFFF);
@@ -491,7 +498,7 @@ public class MainActivity extends Activity {
             }
             body.addView(Ui.tap(this, "Projekt hinzufügen", 15, Ui.DIM, () -> editLink(-1)));
         } else {
-            for (String[] t : TODO) body.addView(Ui.row(this, t[0], "", () -> fitai(t[1])));
+            todos(body);
         }
     }
 
@@ -545,12 +552,238 @@ public class MainActivity extends Activity {
     }
 
     private void fitai(String path) {
-        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(FITAI + path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(FitAi.base + path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(new Intent(view).setClassName("de.fitai.app", "com.google.androidbrowserhelper.trusted.LauncherActivity"));
         } catch (RuntimeException e) {
             start(view);
         }
+    }
+
+    // ---------- To-dos aus FitAI ----------
+
+    private void loadTodos() {
+        if (!fitai.signedIn()) return;
+        fitai.call(json("op", "list"), (ok, error) -> {
+            // Abgemeldet oder neue Liste; ohne Netz bleibt die alte stehen
+            if (tab.equals("To-do") && (ok != null || !fitai.signedIn())) showLow();
+        });
+    }
+
+    private void todos(LinearLayout body) {
+        if (!fitai.signedIn()) {
+            body.addView(Ui.row(this, "Mit FitAI anmelden", "", this::login));
+            body.addView(Ui.text(this, "Danach stehen hier deine To-dos.", 14, Ui.DIM));
+            return;
+        }
+        body.addView(Ui.tap(this, "Neu …", 17, Ui.DIM, this::openInput));
+        JSONObject list = fitai.cached();
+        JSONArray a = list.optJSONArray("todos");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject t = a.optJSONObject(i);
+            LinearLayout r = Ui.box(this, false);
+            TextView tick = Ui.tap(this, "○", 22, Color.WHITE, () -> {});
+            tick.setContentDescription("Erledigt: " + t.optString("titel"));
+            tick.setGravity(Gravity.CENTER_VERTICAL);
+            tick.setPadding(0, 0, dp(12), 0);
+            LinearLayout text = Ui.row(this, t.optString("titel"), t.optString("note"), () -> fitai(t.optBoolean("bike") ? "/bikes" : "/todo"));
+            if (t.optBoolean("wichtig")) ((TextView) text.getChildAt(0)).setTypeface(Typeface.DEFAULT_BOLD);
+            tick.setOnClickListener(v -> finish(t, tick, text));
+            r.addView(tick);
+            r.addView(text, Ui.lp(0, -2, 1));
+            body.addView(r);
+        }
+        if (a != null && a.length() == 0) body.addView(Ui.text(this, "Alles erledigt.", 17, Ui.DIM));
+        int shop = list.optInt("shopping");
+        body.addView(Ui.row(this, "Einkaufsliste", shop == 0 ? "leer" : String.valueOf(shop), () -> fitai("/todo?liste=Einkauf")));
+    }
+
+    private void finish(JSONObject t, TextView tick, View row) {
+        tick.setText("●");
+        tick.setEnabled(false);
+        row.setAlpha(0.5f);
+        JSONObject body = json("op", "done", "id", t.optString("id"), "bike", t.optBoolean("bike"));
+        fitai.call(body, (ok, error) -> {
+            if (ok == null) {
+                say(error);
+                showLow();
+                return;
+            }
+            // Kurz stehen lassen: noch ein Tipp nimmt es zurück
+            tick.setEnabled(true);
+            tick.setContentDescription("Rückgängig: " + t.optString("titel"));
+            Runnable reload = this::loadTodos;
+            tick.setOnClickListener(v -> {
+                ui.removeCallbacks(reload);
+                tick.setEnabled(false);
+                fitai.call(json("op", "undo", "undo", ok.optJSONArray("undo")), (o, e) -> {
+                    if (e != null) say(e);
+                    loadTodos();
+                });
+            });
+            ui.postDelayed(reload, 4000);
+        });
+    }
+
+    private void login() {
+        LinearLayout l = open("login", "FitAI-Konto", null, null);
+        EditText mail = input("E-Mail", ""), pass = input("Passwort", "");
+        mail.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        mail.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+        l.addView(mail);
+        l.addView(pass);
+        TextView go = Ui.tap(this, "Anmelden", 20, Color.WHITE, () -> {});
+        go.setOnClickListener(v -> {
+            go.setEnabled(false);
+            go.setText("Anmelden …");
+            fitai.login(mail.getText().toString().trim(), pass.getText().toString(), (ok, error) -> {
+                if (ok == null) {
+                    say(error);
+                    go.setEnabled(true);
+                    go.setText("Anmelden");
+                    return;
+                }
+                close();
+                showLow();
+                loadTodos();
+                if (!draft.isEmpty()) openInput();
+            });
+        });
+        l.addView(go);
+        l.addView(Ui.text(this, "Dieselben Daten wie in der FitAI-App. Das Passwort wird nicht gespeichert.", 13, Ui.DIM));
+    }
+
+    // ---------- Eingabezeile ----------
+
+    private void openInput() {
+        if (!fitai.signedIn()) {
+            login();
+            return;
+        }
+        LinearLayout l = open("input", "Eintragen oder fragen", null, null);
+        EditText e = input("Schule Donnerstag 9 Uhr", draft);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        e.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        e.setSelection(draft.length());
+        e.setOnEditorActionListener((v, id, k) -> {
+            // Bei echten Tastaturen kommt Enter zweimal an (drücken, loslassen)
+            if (k == null || k.getAction() == android.view.KeyEvent.ACTION_DOWN) send(e);
+            return true;
+        });
+        l.addView(e);
+        l.addView(Ui.tap(this, "Senden", 20, Color.WHITE, () -> send(e)));
+        answer = Ui.box(this, true);
+        l.addView(answer);
+        l.addView(Ui.text(this, "Zum Beispiel:\nZahnarzt 15.1. um 9\nMilch und Eier kaufen\nBankdrücken 80 kg 3x8\nDöner gegessen\nUrlaub 3.2. bis 7.2.\nWie lange kocht Reis?\n\nMit „Alltag: …“ geht es immer an dieses Claude-Projekt, mit „Todo: …“ immer in die To-dos.", 14, Ui.DIM));
+        e.requestFocus();
+        e.postDelayed(() -> getSystemService(InputMethodManager.class).showSoftInput(e, 0), 150);
+    }
+
+    private void send(EditText e) {
+        String text = e.getText().toString().trim();
+        if (text.isEmpty() || !e.isEnabled()) return;
+        draft = text;
+        e.setEnabled(false);
+        answer.removeAllViews();
+        answer.addView(Ui.text(this, "Wird eingetragen …", 17, Ui.DIM));
+        JSONArray names = new JSONArray();
+        for (Store.Link x : store.links()) if (x.note.equals("Projekt")) names.put(x.name);
+        LinearLayout box = answer;
+        fitai.call(json("op", "add", "text", text, "projects", names), (ok, error) -> {
+            e.setEnabled(true);
+            box.removeAllViews();
+            if (ok == null) {
+                box.addView(Ui.text(this, error, 17, Color.WHITE));
+                if (!fitai.signedIn()) box.addView(Ui.tap(this, "Anmelden", 17, Color.WHITE, this::login));
+                return;
+            }
+            draft = "";
+            e.setText("");
+            e.requestFocus();
+            JSONObject claude = ok.optJSONObject("claude");
+            if (claude != null) {
+                close();
+                ask(claude.isNull("project") ? null : claude.optString("project"), claude.optString("text"));
+                return;
+            }
+            loadTodos();
+            JSONObject event = ok.optJSONObject("calendar");
+            if (event == null) {
+                result(box, ok, null, null);
+                return;
+            }
+            if (canWrite()) enter(box, ok);
+            else {
+                waiting = ok;
+                requestPermissions(new String[] {Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR}, 2);
+            }
+        });
+    }
+
+    private boolean canWrite() {
+        return checkSelfPermission(Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+            && checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Termin in den Kalender schreiben, sonst das ausgefüllte Formular öffnen. */
+    private void enter(LinearLayout box, JSONObject ok) {
+        JSONObject event = ok.optJSONObject("calendar");
+        Uri u = canWrite() ? Events.add(this, event) : null;
+        month.refresh();
+        result(box, ok, u, u != null ? "Steht im Kalender." : "Im Kalender noch speichern.");
+        if (u == null) start(Events.form(event));
+    }
+
+    private void result(LinearLayout box, JSONObject ok, Uri event, String note) {
+        box.removeAllViews();
+        box.addView(Ui.text(this, ok.optString("message"), 20, Color.WHITE));
+        if (note != null) box.addView(Ui.text(this, note, 14, Ui.DIM));
+        JSONArray undo = ok.optJSONArray("undo");
+        if (undo == null && event == null) return;
+        box.addView(Ui.tap(this, "Rückgängig", 17, Color.WHITE, () -> {
+            box.removeAllViews();
+            if (undo == null) {
+                Events.remove(this, event);
+                month.refresh();
+                box.addView(Ui.text(this, "Rückgängig gemacht.", 17, Ui.DIM));
+                return;
+            }
+            fitai.call(json("op", "undo", "undo", undo), (o, error) -> {
+                if (error != null) {
+                    say(error);
+                    result(box, ok, event, note);
+                    return;
+                }
+                if (event != null) Events.remove(this, event);
+                month.refresh();
+                loadTodos();
+                box.addView(Ui.text(this, "Rückgängig gemacht.", 17, Ui.DIM));
+            });
+        }));
+    }
+
+    /** Projekt mit Link: öffnen und Frage in die Zwischenablage. Sonst neuer Chat mit der Frage darin. */
+    private void ask(String project, String text) {
+        for (Store.Link x : store.links()) {
+            if (!x.name.equals(project) || x.url.isEmpty()) continue;
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Frage", text));
+            say("Frage kopiert: In „" + x.name + "“ einfügen und senden.");
+            claude(x.url);
+            return;
+        }
+        claude("https://claude.ai/new?q=" + Uri.encode(text));
+    }
+
+    private static JSONObject json(Object... pairs) {
+        JSONObject o = new JSONObject();
+        try {
+            for (int i = 0; i < pairs.length; i += 2) o.put((String) pairs[i], pairs[i + 1]);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+        return o;
     }
 
     // ---------- Alle Apps ----------
@@ -754,6 +987,15 @@ public class MainActivity extends Activity {
         l.addView(Ui.row(this, "Musik steuern", on != null && on.contains(getPackageName() + "/") ? "erlaubt" : "erlauben", () -> menu("Musik steuern",
             new String[] {"Zugriff erlauben", "Ist der Schalter grau? App-Info öffnen, dann ⋮ und „Eingeschränkte Einstellungen zulassen“"},
             i -> start(i == 0 ? new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))))));
+        l.addView(Ui.row(this, "FitAI-Konto", fitai.signedIn() ? "abmelden" : "anmelden", () -> {
+            if (!fitai.signedIn()) {
+                login();
+                return;
+            }
+            fitai.signOut();
+            showLow();
+            openSettings();
+        }));
         l.addView(Ui.row(this, "Als Startbildschirm festlegen", "", () -> start(new Intent(Settings.ACTION_HOME_SETTINGS))));
         l.addView(Ui.text(this, "Android gibt Musik nur an Apps mit Benachrichtigungszugriff weiter. Benachrichtigungen werden nicht gelesen oder gespeichert.", 13, Ui.DIM));
     }
@@ -822,6 +1064,12 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
         month.refresh();
+        if (code == 2) {
+            JSONObject ok = waiting;
+            waiting = null;
+            if (ok != null && answer != null) enter(answer, ok);
+            return;
+        }
         if (!screen.equals("settings") && !screen.equals("limits")) return;
         // Nach zweimal „Nein“ fragt Android nicht mehr, dann hilft nur die App-Info
         if (results.length > 0 && results[0] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(names[0]))
