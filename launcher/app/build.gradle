@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'de.cjlauncher.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'de.cjlauncher.app'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+    // Derselbe Schlüssel wie bei der FitAI-App, siehe ../android/README.md
+    signingConfigs {
+        release {
+            if (System.getenv('FITAI_KEYSTORE')) {
+                storeFile file(System.getenv('FITAI_KEYSTORE'))
+                storePassword System.getenv('FITAI_KEYSTORE_PASSWORD')
+                keyAlias 'fitai'
+                keyPassword System.getenv('FITAI_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation 'androidx.viewpager:viewpager:1.0.0' }
