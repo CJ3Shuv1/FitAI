@@ -20,6 +20,7 @@ const ONBOARDING_EXEMPT_PATHS = [
   "/bikes",
   "/work",
   "/todo",
+  "/documents",
 ];
 
 export async function updateSession(request: NextRequest) {

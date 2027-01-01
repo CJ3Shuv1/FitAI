@@ -50,6 +50,10 @@ const AREAS: { match: (path: string) => boolean; tabs: NavItem[] }[] = [
     tabs: [{ href: "/bikes", emoji: "🏍️", label: "Bikes" }],
   },
   {
+    match: (p) => p.startsWith("/documents"),
+    tabs: [{ href: "/documents", emoji: "🗂️", label: "Dokumente" }],
+  },
+  {
     match: (p) => p.startsWith("/work"),
     tabs: [{ href: "/work", emoji: "🧰", label: "Berufshelfer" }],
   },

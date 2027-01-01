@@ -26,7 +26,7 @@ export default async function HubPage() {
   const today = todayKey();
   const count = (table: string) => supabase.from(table).select("*", { count: "exact", head: true }).eq("user_id", uid);
 
-  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, plan, collection, bikes, bikeTasks, bikeDue, todos, toBuy] = await Promise.all([
+  const [exercises, nutrition, sleep, booksDone, booksOpen, world, analysis, marks, plan, collection, bikes, bikeTasks, bikeDue, todos, toBuy, docs] = await Promise.all([
     count("exercises"),
     count("nutrition_entries"),
     supabase.from("sleep_log").select("date, hours").eq("user_id", uid).order("date", { ascending: false }).limit(7),
@@ -50,6 +50,7 @@ export default async function HubPage() {
       .order("faellig")
       .order("uhrzeit", { nullsFirst: false }),
     count("shopping_list_items").eq("checked", false),
+    count("documents"),
   ]);
 
   const nights = sleep.data ?? [];
@@ -162,6 +163,16 @@ export default async function HubPage() {
             stat={bikeTasks.count ? `${bikeTasks.count} offen` : `${bikes.count ?? 0} Bikes`}
             wide
           />
+          <div className="col-span-2">
+            <Tile
+              href="/documents"
+              icon="🗂️"
+              chip="from-[#2F4A3A] to-[#4B7058]"
+              title="Meine Dokumente"
+              stat={docs.count ? `${docs.count} ${docs.count === 1 ? "Dokument" : "Dokumente"}` : "ablegen"}
+              wide
+            />
+          </div>
         </div>
       </Group>
 
