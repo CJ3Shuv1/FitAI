@@ -50,7 +50,7 @@ export default async function HubPage() {
       .order("faellig")
       .order("uhrzeit", { nullsFirst: false }),
     count("shopping_list_items").eq("checked", false),
-    count("documents"),
+    count("documents").eq("alt", false),
   ]);
 
   const nights = sleep.data ?? [];

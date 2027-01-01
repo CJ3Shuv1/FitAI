@@ -23,19 +23,27 @@ export default function DocumentBoard({ userId, docs }: { userId: string; docs: 
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const [alt, setAlt] = useState(false);
   const [filter, setFilter] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
-  const used = DOC_KATEGORIEN.filter((k) => docs.some((d) => d.kategorie === k));
+  const inTab = docs.filter((d) => d.alt === alt);
+  const used = DOC_KATEGORIEN.filter((k) => inTab.some((d) => d.kategorie === k));
   // Der Filter verfällt von selbst, wenn sein letztes Dokument weg ist
   const active = used.find((k) => k === filter) ?? null;
   const q = query.trim().toLowerCase();
-  const shown = docs.filter(
-    (d) => (!active || d.kategorie === active) && (!q || `${d.name} ${d.datei} ${d.kategorie}`.toLowerCase().includes(q))
-  );
+  const matches = (d: Doc) => !q || `${d.name} ${d.datei} ${d.kategorie}`.toLowerCase().includes(q);
+  const shown = inTab.filter((d) => (!active || d.kategorie === active) && matches(d));
+  const elsewhere = q ? docs.filter((d) => d.alt !== alt && matches(d)).length : 0;
+
+  function openTab(next: boolean) {
+    setAlt(next);
+    setFilter(null);
+    setEditId(null);
+  }
 
   async function upload(files: File[]) {
     const supabase = createClient();
@@ -63,6 +71,7 @@ export default function DocumentBoard({ userId, docs }: { userId: string; docs: 
           datei: file.name || "Dokument",
           mime: file.type || null,
           bytes: file.size,
+          alt,
         });
         if (error) {
           // keine verwaiste Datei zurücklassen
@@ -96,6 +105,16 @@ export default function DocumentBoard({ userId, docs }: { userId: string; docs: 
       .eq("id", d.id);
     setBusy(false);
     if (error) return setErrors(["Speichern hat nicht geklappt: " + error.message]);
+    setErrors([]);
+    setEditId(null);
+    router.refresh();
+  }
+
+  async function move(d: Doc) {
+    setBusy(true);
+    const { error } = await createClient().from("documents").update({ alt: !d.alt }).eq("id", d.id);
+    setBusy(false);
+    if (error) return setErrors(["Verschieben hat nicht geklappt: " + error.message]);
     setErrors([]);
     setEditId(null);
     router.refresh();
@@ -159,6 +178,25 @@ export default function DocumentBoard({ userId, docs }: { userId: string; docs: 
         </div>
       ) : (
         <>
+          <div
+            role="group"
+            aria-label="Ablage"
+            className="mb-3 flex gap-1 rounded-xl border border-[var(--hairline)] bg-[var(--surface)] p-1"
+          >
+            {[false, true].map((a) => (
+              <button
+                key={String(a)}
+                type="button"
+                aria-pressed={alt === a}
+                onClick={() => openTab(a)}
+                className={`flex-1 rounded-lg py-2 text-[13px] font-semibold ${
+                  alt === a ? "bg-[var(--surface-raised)] text-[var(--text)]" : "text-[var(--text-faint)]"
+                }`}
+              >
+                {a ? "Alt" : "Aktuell"} ({docs.filter((d) => d.alt === a).length})
+              </button>
+            ))}
+          </div>
           <input
             type="search"
             value={query}
@@ -185,7 +223,20 @@ export default function DocumentBoard({ userId, docs }: { userId: string; docs: 
             ))}
           </div>
 
-          {shown.length === 0 && <p className="py-6 text-center text-[13px] text-[var(--text-faint)]">Nichts gefunden.</p>}
+          {shown.length === 0 && (
+            <p className="py-6 text-center text-[13px] text-[var(--text-faint)]">
+              {q ? "Nichts gefunden." : alt ? "Hier liegen Dokumente, die nicht mehr gelten." : "Keine aktuellen Dokumente."}
+            </p>
+          )}
+          {elsewhere > 0 && (
+            <button
+              type="button"
+              onClick={() => openTab(!alt)}
+              className="mb-3 w-full text-center text-[13px] font-semibold text-[var(--copper)]"
+            >
+              {elsewhere} Treffer unter „{alt ? "Aktuell" : "Alt"}“ anzeigen
+            </button>
+          )}
           <ul className="space-y-2">
             {shown.map((d) => (
               <li key={d.id} className="rounded-2xl border border-[var(--hairline)] bg-[var(--surface)]">
@@ -228,6 +279,9 @@ export default function DocumentBoard({ userId, docs }: { userId: string; docs: 
                         className="rounded-lg bg-[var(--copper)] px-4 py-2 text-[12.5px] font-bold text-[#1A1209] disabled:opacity-60"
                       >
                         Speichern
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => move(d)} className={`${ghost} disabled:opacity-60`}>
+                        {d.alt ? "Wieder aktuell" : "Zu „Alt“"}
                       </button>
                       <a href={`/documents/file/${d.id}?download=1`} className={ghost}>
                         Herunterladen

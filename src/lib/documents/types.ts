@@ -21,5 +21,7 @@ export type Doc = {
   datei: string;
   mime: string | null;
   bytes: number;
+  /** Abgelaufen oder ersetzt: liegt unter „Alt“ statt „Aktuell“. */
+  alt: boolean;
   created_at: string;
 };
